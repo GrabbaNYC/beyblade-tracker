@@ -1,0 +1,81 @@
+workflows:
+  ios-release:
+    name: iOS Build & Distribute
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store   # change to 'ad_hoc' for direct device install without TestFlight
+        bundle_identifier: com.yourname.beybladetracker  # CHANGE THIS to match your Apple bundle ID
+      vars:
+        # Set these in Codemagic dashboard → Environment variables
+        # SUPABASE_URL and SUPABASE_ANON_KEY are injected at build time
+        APP_STORE_CONNECT_ISSUER_ID: Encrypted(...)   # replace after setting in dashboard
+        APP_STORE_CONNECT_KEY_IDENTIFIER: Encrypted(...)
+        APP_STORE_CONNECT_PRIVATE_KEY: Encrypted(...)
+    scripts:
+      - name: Set Supabase credentials
+        script: |
+          # Write credentials into constants.dart at build time
+          # so you don't have to commit secrets to git
+          sed -i '' \
+            "s|YOUR_SUPABASE_URL|$SUPABASE_URL|g" \
+            lib/core/constants.dart
+          sed -i '' \
+            "s|YOUR_SUPABASE_ANON_KEY|$SUPABASE_ANON_KEY|g" \
+            lib/core/constants.dart
+
+      - name: Install dependencies
+        script: flutter pub get
+
+      - name: Build iOS
+        script: |
+          flutter build ipa \
+            --release \
+            --export-options-plist=/Users/builder/export_options.plist
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        # Submits to TestFlight automatically after a successful build
+        auth: integration
+        submit_to_testflight: true
+        beta_groups:
+          - App Store Connect Users   # name of your TestFlight group
+
+      email:
+        recipients:
+          - your@email.com   # CHANGE THIS — get notified when build finishes
+        notify:
+          success: true
+          failure: true
+
+  # Optional: Android build (if you ever want it on Android too)
+  android-release:
+    name: Android Build
+    max_build_duration: 60
+    environment:
+      flutter: stable
+    scripts:
+      - name: Set Supabase credentials
+        script: |
+          sed -i \
+            "s|YOUR_SUPABASE_URL|$SUPABASE_URL|g" \
+            lib/core/constants.dart
+          sed -i \
+            "s|YOUR_SUPABASE_ANON_KEY|$SUPABASE_ANON_KEY|g" \
+            lib/core/constants.dart
+
+      - name: Install dependencies
+        script: flutter pub get
+
+      - name: Build APK
+        script: flutter build apk --release
+
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
